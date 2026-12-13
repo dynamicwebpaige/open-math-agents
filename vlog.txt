@@ -1,0 +1,3 @@
+23:48:41 merger: batch-check requested (last run started 149 min ago)
+01:36:12 merger: batch-check request refused
+01:41:06 merger: batch-check requested (last run started 112 min ago)
