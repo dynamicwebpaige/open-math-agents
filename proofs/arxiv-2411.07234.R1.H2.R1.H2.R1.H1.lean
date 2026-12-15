@@ -5,7 +5,7 @@ import Mathlib
 (OAI.Dynamics.MultipleMixing: Foundations, Entropy, HilbertCodes, Tail): a finite observable
 of the completed remote past of a finite-alphabet process has zero entropy rate. -/
 
--- First proof: merged as PR 51540 by @my-other-github-account. Shortened by removing the part of the vendored openai/math Foundations module that this step never references (projective characters, dissociated tail bounds, word-entropy cancellation, mixing and Cesaro lemmas, difference polynomials, lattice torsion and orbit growth, which serve other parts of that development); this step is the zero entropy rate of remote-past observables and only uses the Shannon entropy lemmas of that module together with the Entropy, HilbertCodes and Tail modules, all kept unchanged below.
+-- First proof: merged as PR 45961 by @my-other-github-account. Shortened by removing the part of the vendored openai/math Foundations module that this step never references (projective characters, dissociated tail bounds, word-entropy cancellation, mixing and Cesaro lemmas, difference polynomials, lattice torsion and orbit growth, which serve other parts of that development); this step is the zero entropy rate of remote-past observables and only uses the Shannon entropy lemmas of that module together with the Entropy, HilbertCodes and Tail modules, all kept unchanged below.
 
 open MeasureTheory Filter
 open scoped BigOperators Topology
@@ -724,22 +724,6 @@ lemma completedFactor_mono : Monotone (completedFactor (m₀ := m₀) μ) := by
   exact ⟨hs,t,h t ht,he⟩
 
 
-lemma measurable_completedFactor_of_ae {Y : Type*} [TopologicalSpace Y] [TopologicalSpace.PseudoMetrizableSpace Y]
-    [MeasurableSpace Y] [BorelSpace Y]
-    (m : MeasurableSpace Ω) {f : Ω → Y} (hf : Measurable[m₀] f)
-    (h : AEStronglyMeasurable[m] f μ) : Measurable[completedFactor (m₀ := m₀) μ m] f := by
-  intro s hs
-  exact ⟨hf hs,(h.mk f) ⁻¹' s,h.stronglyMeasurable_mk.measurable hs,
-    h.ae_eq_mk.mono fun x hx => by simp only [mem_preimage,hx]⟩
-
-lemma completedFactor_iInf_measurable {Y : Type*} [TopologicalSpace Y] [TopologicalSpace.PseudoMetrizableSpace Y]
-    [MeasurableSpace Y] [BorelSpace Y]
-    (m : ℕ → MeasurableSpace Ω) {f : Ω → Y} (hf : Measurable[m₀] f)
-    (h : ∀ n, AEStronglyMeasurable[m n] f μ) :
-    Measurable[⨅ n, completedFactor (m₀ := m₀) μ (m n)] f := by
-  intro s hs
-  exact MeasurableSpace.measurableSet_iInf.mpr fun n =>
-    measurable_completedFactor_of_ae μ (m n) hf (h n) hs
 end
 
 section
@@ -747,53 +731,6 @@ open MeasureTheory Filter Set
 open scoped Topology BigOperators
 variable {Ω : Type*} [m₀ : MeasurableSpace Ω] (μ : Measure Ω)
 
-lemma aeStrong_limit_factor {E : Type*} [TopologicalSpace E] [Nonempty E]
-    [TopologicalSpace.IsCompletelyMetrizableSpace E] (m : MeasurableSpace Ω)
-    {f : ℕ → Ω → E} {g : Ω → E} (hf : ∀ n, AEStronglyMeasurable[m] (f n) μ)
-    (ht : ∀ᵐ x ∂μ, Tendsto (fun n => f n x) atTop (𝓝 (g x))) :
-    AEStronglyMeasurable[m] g μ := by
-  let F : ℕ → Ω → E := fun n => (hf n).mk (f n)
-  have hF : ∀ n, StronglyMeasurable[m] (F n) := fun n => (hf n).stronglyMeasurable_mk
-  refine ⟨fun x => limUnder atTop (fun n => F n x),StronglyMeasurable.limUnder hF,?_⟩
-  filter_upwards [ht,ae_all_iff.mpr (fun n => (hf n).ae_eq_mk)] with x hx he
-  have h : Tendsto (fun n => F n x) atTop (𝓝 (g x)) := by
-    convert hx using 1
-    funext n
-    exact (he n).symm
-  exact h.limUnder_eq.symm
-
-lemma simpleFunc_aeStrong_of_completed (m : MeasurableSpace Ω)
-    (g : @SimpleFunc Ω (completedFactor (m₀ := m₀) μ m) ℝ) :
-    AEStronglyMeasurable[m] g μ := by
-  classical
-  have hsets : ∀ c : ℝ, ∃ t : Set Ω, MeasurableSet[m] t ∧
-      ∀ᵐ x ∂μ, g x = c ↔ x ∈ t := fun c => (@SimpleFunc.measurableSet_fiber Ω ℝ (completedFactor (m₀ := m₀) μ m) g c).2
-  choose t ht he using hsets
-  let G : Ω → ℝ := fun x => ∑ c ∈ (@SimpleFunc.range Ω ℝ (completedFactor (m₀ := m₀) μ m) g), (t c).indicator (fun _ => c) x
-  have hm : StronglyMeasurable[m] G :=
-    Finset.stronglyMeasurable_fun_sum _ fun c _ => stronglyMeasurable_const.indicator (ht c)
-  refine ⟨G,hm,?_⟩
-  filter_upwards [ae_all_iff.mpr (fun c : (@SimpleFunc.range Ω ℝ (completedFactor (m₀ := m₀) μ m) g) => he c.val)] with x hx
-  have hi (c : ℝ) (hc : c ∈ (@SimpleFunc.range Ω ℝ (completedFactor (m₀ := m₀) μ m) g)) :
-      (t c).indicator (fun _ => c) x = if g x = c then c else 0 := by
-    simp only [Set.indicator_apply]
-    rw [←hx ⟨c,hc⟩]
-  dsimp [G]
-  simp_rw [Finset.sum_congr rfl hi]
-  symm
-  rw [Finset.sum_eq_single (g x)]
-  · simp only [ite_true]
-  · intro c hc hne
-    exact if_neg (Ne.symm hne)
-  · intro hnot
-    exact False.elim (hnot (@SimpleFunc.mem_range_self Ω ℝ (completedFactor (m₀ := m₀) μ m) g x))
-
-lemma aeStrong_of_measurable_completed (m : MeasurableSpace Ω)
-    {f : Ω → ℝ} (hf : Measurable[completedFactor (m₀ := m₀) μ m] f) :
-    AEStronglyMeasurable[m] f μ := by
-  have hs := hf.stronglyMeasurable
-  exact aeStrong_limit_factor (m₀ := m₀) μ m (fun n => simpleFunc_aeStrong_of_completed (m₀ := m₀) μ m (hs.approx n))
-    (Eventually.of_forall hs.tendsto_approx)
 end
 
 section
@@ -1149,27 +1086,6 @@ local instance complete_iInf (K : ℕ → Submodule 𝕜 H) [∀ n, CompleteSpac
     exact isClosed_iInter fun n => (completeSpace_coe_iff_isComplete.mp (inferInstance : CompleteSpace (K n))).isClosed
   exact h.completeSpace_coe
 
-lemma antitone_projection_tendsto (K : ℕ → Submodule 𝕜 H)
-    [∀ n, CompleteSpace (K n)] (hK : Antitone K) (x : H) :
-    Tendsto (fun n => (K n).starProjection x) atTop
-      (𝓝 ((⨅ n, K n).starProjection x)) := by
-  have he : (⨆ n, (K n)ᗮ)ᗮ = ⨅ n, K n := by
-    apply le_antisymm
-    · apply le_iInf
-      intro n
-      simpa only [Submodule.orthogonal_orthogonal] using
-        (Submodule.orthogonal_le (le_iSup (fun n => (K n)ᗮ) n))
-    · intro x hx y hy
-      have hy' : y ∈ (⨅ n, K n)ᗮ :=
-        (iSup_le (fun n => Submodule.orthogonal_le (iInf_le K n))) hy
-      exact inner_eq_zero_symm.mp (hy' x hx)
-  have he' : (⨆ n, (K n)ᗮ).topologicalClosure = (⨅ n, K n)ᗮ := by
-    rw [←Submodule.orthogonal_orthogonal_eq_closure,he]
-  have ht := Submodule.starProjection_tendsto_closure_iSup
-    (fun n => (K n)ᗮ) (fun a b h => Submodule.orthogonal_le (hK h)) x
-  simp only [he'] at ht
-  have hh := (tendsto_const_nhds (x := x) (f := atTop)).sub ht
-  simpa only [Submodule.starProjection_orthogonal_val,sub_sub_cancel] using hh
 end
 
 section
@@ -1177,55 +1093,12 @@ open MeasureTheory Filter
 open scoped ENNReal Topology
 variable {Ω : Type*} [m₀ : MeasurableSpace Ω] (μ : Measure Ω)
 
-lemma lpMeas_completed_eq (m : MeasurableSpace Ω) (hm : m ≤ m₀) :
-    @lpMeas Ω ℝ ℝ _ _ _ (completedFactor (m₀ := m₀) μ m) m₀ 2 μ = @lpMeas Ω ℝ ℝ _ _ _ m m₀ 2 μ := by
-  ext f
-  simp only [mem_lpMeas_iff_aestronglyMeasurable]
-  constructor
-  · intro h
-    have hm' : Measurable[completedFactor (m₀ := m₀) μ m] (h.mk f) := h.stronglyMeasurable_mk.measurable
-    exact (aeStrong_of_measurable_completed (m₀ := m₀) μ m hm').congr h.ae_eq_mk.symm
-  · exact fun h => h.mono (le_completedFactor (m₀ := m₀) μ hm)
-
-lemma lpMeas_completed_iInf (m : ℕ → MeasurableSpace Ω) (hm : ∀ n, m n ≤ m₀) :
-    @lpMeas Ω ℝ ℝ _ _ _ (⨅ n, completedFactor (m₀ := m₀) μ (m n)) m₀ 2 μ = ⨅ n, @lpMeas Ω ℝ ℝ _ _ _ (m n) m₀ 2 μ := by
-  ext f
-  simp only [Submodule.mem_iInf,mem_lpMeas_iff_aestronglyMeasurable]
-  constructor
-  · intro h n
-    have h' := h.mono (iInf_le (fun n => completedFactor (m₀ := m₀) μ (m n)) n)
-    have hh : f ∈ @lpMeas Ω ℝ ℝ _ _ _ (completedFactor (m₀ := m₀) μ (m n)) m₀ 2 μ := by
-      exact mem_lpMeas_iff_aestronglyMeasurable.mpr h'
-    rw [lpMeas_completed_eq μ (m n) (hm n)] at hh
-    exact mem_lpMeas_iff_aestronglyMeasurable.mp hh
-  · intro h
-    exact (completedFactor_iInf_measurable μ m (Lp.stronglyMeasurable f).measurable h).stronglyMeasurable.aestronglyMeasurable
-
-lemma reverse_conditional_L2 (m : ℕ → MeasurableSpace Ω) (hm : ∀ n, m n ≤ m₀)
-    (hanti : Antitone m) (f : Lp ℝ 2 μ) :
-    Tendsto (fun n => (condExpL2 ℝ ℝ (hm n) f : Lp ℝ 2 μ)) atTop
-      (𝓝 (condExpL2 ℝ ℝ
-        (show (⨅ n, completedFactor (m₀ := m₀) μ (m n)) ≤ m₀ from
-          (iInf_le _ 0).trans (completedFactor_le μ (m 0))) f : Lp ℝ 2 μ)) := by
-  let K : ℕ → Submodule ℝ (Lp ℝ 2 μ) := fun n => @lpMeas Ω ℝ ℝ _ _ _ (m n) m₀ 2 μ
-  let (n : ℕ) : Fact (m n ≤ m₀) := ⟨hm n⟩
-  have hK : Antitone K := by
-    intro a b hab f hf
-    exact mem_lpMeas_iff_aestronglyMeasurable.mpr
-      ((mem_lpMeas_iff_aestronglyMeasurable.mp hf).mono (hanti hab))
-  have h := antitone_projection_tendsto K hK f
-  have ht : Fact ((⨅ n, completedFactor (m₀ := m₀) μ (m n)) ≤ m₀) :=
-    ⟨(iInf_le _ 0).trans (completedFactor_le μ (m 0))⟩
-  let := ht
-  simpa only [K, ←lpMeas_completed_iInf μ m hm, Submodule.starProjection_apply,condExpL2] using h
 end
 
 section
 open MeasureTheory Filter
 open scoped Topology RealInnerProductSpace
 variable {Ω : Type*} [m₀ : MeasurableSpace Ω] (μ : Measure Ω) [IsProbabilityMeasure μ]
-
-omit [IsProbabilityMeasure μ] in
 
 end
 
@@ -1336,20 +1209,6 @@ open MeasureTheory Filter
 open scoped Topology
 variable {Ω : Type*} [m₀ : MeasurableSpace Ω] (μ : Measure Ω) [IsProbabilityMeasure μ]
 
-def clippedConditional (m : MeasurableSpace Ω) (f : Ω → ℝ) : Ω → ℝ :=
-  fun x => max 0 (min 1 (μ[f | m] x))
-
-omit [IsProbabilityMeasure μ] in
-lemma clippedConditional_ae (m : MeasurableSpace Ω) (f : Ω → ℝ)
-    (hf : ∀ᵐ x ∂μ, f x ∈ Set.Icc (0:ℝ) 1) :
-    clippedConditional (m₀ := m₀) μ m f =ᵐ[μ] μ[f | m] := by
-  let : MeasurableSpace Ω := m₀
-  have hn := condExp_nonneg (m := m) (hf.mono fun _ h => h.1)
-  have hb := condExp_le_nonneg_const (m := m) (show (0:ℝ) ≤ 1 by norm_num) (hf.mono fun _ h => h.2)
-  filter_upwards [hn,hb] with x hx hy
-  change (0:ℝ) ≤ μ[f | m] x at hx
-  simp only [clippedConditional,min_eq_right hy,max_eq_right hx]
-
 end Rokhlin
 
 end
@@ -1399,29 +1258,6 @@ section
 open MeasureTheory Filter
 open scoped Topology RealInnerProductSpace
 variable {Ω : Type*} [m₀ : MeasurableSpace Ω] (μ : Measure Ω) [retained6 : IsProbabilityMeasure μ]
-
-include retained6 in
-lemma reverse_tail_pairing_along (m : ℕ → MeasurableSpace Ω) (hm : ∀ n, m n ≤ m₀)
-    (hanti : Antitone m) (c : ℕ → ℕ) (hc : Tendsto c atTop atTop)
-    (f : Lp ℝ 2 μ) (g : ℕ → Lp ℝ 2 μ)
-    (hg : ∀ n, AEStronglyMeasurable[m (c n)] (g n) μ) (hb : ∀ n, ‖g n‖ ≤ 1) :
-    Tendsto (fun n => ⟪f - (condExpL2 ℝ ℝ
-      (show (⨅ n, completedFactor (m₀ := m₀) μ (m n)) ≤ m₀ from
-        (iInf_le _ 0).trans (completedFactor_le μ (m 0))) f : Lp ℝ 2 μ), g n⟫)
-      atTop (𝓝 0) := by
-  let _ := retained6
-  let ft : Lp ℝ 2 μ := condExpL2 ℝ ℝ
-    (show (⨅ n, completedFactor (m₀ := m₀) μ (m n)) ≤ m₀ from
-      (iInf_le _ 0).trans (completedFactor_le μ (m 0))) f
-  have he n : ⟪f-ft,g n⟫ = ⟪(condExpL2 ℝ ℝ (hm (c n)) f : Lp ℝ 2 μ)-ft,g n⟫ := by
-    simp only [inner_sub_left,inner_condExpL2_eq_inner_fun (hm (c n)) f (g n) (hg n)]
-  have hbound n : |⟪f-ft,g n⟫| ≤ ‖(condExpL2 ℝ ℝ (hm (c n)) f : Lp ℝ 2 μ)-ft‖ := by
-    rw [he]
-    exact (abs_real_inner_le_norm _ _).trans (by nlinarith [norm_nonneg ((condExpL2 ℝ ℝ (hm (c n)) f : Lp ℝ 2 μ)-ft),hb n])
-  have ht := (reverse_conditional_L2 μ m hm hanti f).comp hc
-  have ht' : Tendsto (fun n => ‖(condExpL2 ℝ ℝ (hm (c n)) f : Lp ℝ 2 μ)-ft‖) atTop (𝓝 0) := by
-    simpa only [ft,sub_self,norm_zero,Function.comp_apply] using (ht.sub (tendsto_const_nhds (x := ft))).norm
-  exact squeeze_zero_norm (fun n => by simpa only [Real.norm_eq_abs] using hbound n) ht'
 
 end
 end Rokhlin
